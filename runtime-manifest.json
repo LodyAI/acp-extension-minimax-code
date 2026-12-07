@@ -1,0 +1,35 @@
+{
+  "upstreamPackage": "@minimax-ai/code",
+  "upstreamAcpLauncherPackage": "@minimax-ai/code-acp",
+  "verifiedUpstreamVersion": "0.8.4",
+  "minUpstreamVersion": "0.8.0",
+  "privateWireContract": {
+    "extensionsMetaKey": "minimax-code/extensions",
+    "extensionsVersion": 1,
+    "turnMetaKey": "minimax-code/turn",
+    "steerMethod": "mcode/session/steer",
+    "goalGetMethod": "mcode/session/goal/get",
+    "goalCreateMethod": "mcode/session/goal/create",
+    "goalPatchMethod": "mcode/session/goal/patch",
+    "goalClearMethod": "mcode/session/goal/clear",
+    "goalUpdateNotification": "mcode/session/goal_update",
+    "delegationGetMethod": "mcode/session/delegation/get",
+    "delegationStopMethod": "mcode/session/delegation/stop",
+    "delegationMessageMethod": "mcode/session/delegation/message",
+    "delegationTranscriptMethod": "mcode/session/delegation/transcript",
+    "delegationUpdateNotification": "mcode/session/delegation_update",
+    "authApiKeyEnv": "MCODE_PROVIDER_API_KEY",
+    "authMethods": {
+      "loginCn": "minimax-code-login",
+      "loginGlobal": "minimax-code-login-global",
+      "apiKeyCn": "minimax-code-api-key",
+      "apiKeyGlobal": "minimax-code-api-key-global"
+    },
+    "trustedOAuthHosts": ["account.minimax.cn", "account.minimax.io"],
+    "configOptionIds": {
+      "model": "model",
+      "permissionMode": "permissionMode",
+      "thinkingEffort": "thinkingEffort"
+    }
+  }
+}

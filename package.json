@@ -1,0 +1,42 @@
+{
+  "name": "acp-extension-minimax-code",
+  "version": "0.1.0",
+  "description": "ACP compatibility adapter for the official MiniMax Code runtime",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "acp-extension-minimax-code": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "runtime-manifest.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LodyAI/acp-extension-minimax-code.git"
+  },
+  "engines": {
+    "node": ">=22.19 <23 || >=24.2 <27"
+  },
+  "packageManager": "pnpm@10.20.0",
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/index.js', 0o755)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "check": "pnpm typecheck && pnpm test && prettier --check .",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "1.5.0",
+    "acp-extension-core": "0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.4",
+    "prettier": "^3.9.9",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
