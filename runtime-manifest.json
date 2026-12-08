@@ -1,13 +1,17 @@
 {
   "upstreamPackage": "@minimax-ai/code",
   "upstreamAcpLauncherPackage": "@minimax-ai/code-acp",
-  "verifiedUpstreamVersion": "0.8.4",
+  "verifiedUpstreamVersion": "0.8.5",
+  "verifiedUpstreamCommit": "bafeb38276f881d152fbb17848f81f3b063cdc9a",
   "minUpstreamVersion": "0.8.0",
   "privateWireContract": {
     "extensionsMetaKey": "minimax-code/extensions",
     "extensionsVersion": 1,
     "turnMetaKey": "minimax-code/turn",
+    "modelMetaKey": "minimax-code/model",
+    "profileMetaKey": "minimax-code/profile",
     "steerMethod": "mcode/session/steer",
+    "sideQuestionMethod": "mcode/session/btw",
     "goalGetMethod": "mcode/session/goal/get",
     "goalCreateMethod": "mcode/session/goal/create",
     "goalPatchMethod": "mcode/session/goal/patch",
@@ -29,7 +33,8 @@
     "configOptionIds": {
       "model": "model",
       "permissionMode": "permissionMode",
-      "thinkingEffort": "thinkingEffort"
+      "thinkingEffort": "thinkingEffort",
+      "contextWindow": "contextWindow"
     }
   }
 }

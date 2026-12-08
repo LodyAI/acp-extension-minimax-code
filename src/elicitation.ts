@@ -9,11 +9,16 @@ function isRecord(value: unknown): value is WireRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Check whether the client advertised `clientCapabilities._meta.lody.elicitation` v1. */
+/**
+ * Check whether the client advertised Core elicitation v1 under either
+ * `_meta.lody.elicitation` or V2 reverse-DNS `_meta["ai.lody/elicitation"]`.
+ */
 export function clientSupportsLodyElicitation(capabilities: unknown): boolean {
   if (!isRecord(capabilities)) return false;
   const meta = capabilities["_meta"];
   if (!isRecord(meta)) return false;
+  const v2 = meta["ai.lody/elicitation"];
+  if (isRecord(v2) && v2["version"] === 1) return true;
   const lody = meta["lody"];
   if (!isRecord(lody)) return false;
   const elicitation = lody["elicitation"];

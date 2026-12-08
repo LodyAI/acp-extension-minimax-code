@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildSpawnInvocation,
+  extractProfileFromArgs,
   quoteWindowsCmdArg,
   resolveMiniMaxRuntime,
   spawnMiniMaxLogin,
@@ -79,6 +80,59 @@ describe("resolveMiniMaxRuntime", () => {
       env: {},
       platform: "linux",
       homeDir: "/Users/dev",
+      existsSyncImpl: ((p: string) => files.has(String(p))) as never,
+      readFileSyncImpl: ((p: string) => {
+        const value = files.get(String(p));
+        if (value === undefined) throw new Error("ENOENT");
+        return value;
+      }) as never,
+    });
+
+    expect(resolved).toEqual({
+      command: nodeExec,
+      prefixArgs: [cliEntry],
+      source: "official-installer",
+    });
+  });
+
+  it("resolves official installer packages installed under lib64/node_modules", () => {
+    const installDir = "/home/dev/.minimax-code";
+    const pkgJson = join(
+      installDir,
+      "releases",
+      "0.8.5",
+      "lib64",
+      "node_modules",
+      "@minimax-ai",
+      "code",
+      "package.json",
+    );
+    const cliEntry = join(
+      installDir,
+      "releases",
+      "0.8.5",
+      "lib64",
+      "node_modules",
+      "@minimax-ai",
+      "code",
+      "cli.js",
+    );
+    const nodeExec = join(installDir, "node", "bin", "node");
+    const files = new Map<string, string>([
+      [join(installDir, "current"), "0.8.5\n"],
+      [
+        join(installDir, "install.json"),
+        JSON.stringify({ nodeExecutable: nodeExec }),
+      ],
+      [pkgJson, JSON.stringify({ version: "0.8.5", bin: { mcode: "cli.js" } })],
+      [cliEntry, "#!/usr/bin/env node\n"],
+      [nodeExec, ""],
+    ]);
+
+    const resolved = resolveMiniMaxRuntime({
+      env: {},
+      platform: "linux",
+      homeDir: "/home/dev",
       existsSyncImpl: ((p: string) => files.has(String(p))) as never,
       readFileSyncImpl: ((p: string) => {
         const value = files.get(String(p));
@@ -176,6 +230,7 @@ describe("Windows cmd invocation & spawn helpers", () => {
     });
     spawnMiniMaxLogin(runtime, "global", {
       platform: "darwin",
+      profile: "work",
       spawnImpl: fakeSpawn,
     });
 
@@ -192,8 +247,18 @@ describe("Windows cmd invocation & spawn helpers", () => {
         "--region",
         "global",
         "--no-browser",
+        "--profile",
+        "work",
       ],
       stdio: ["ignore", "pipe", "pipe"],
     });
+  });
+
+  it("extracts --profile flags while stopping at --", () => {
+    expect(extractProfileFromArgs(["--profile", "work", "--ptc"])).toBe("work");
+    expect(extractProfileFromArgs(["--profile=staging"])).toBe("staging");
+    expect(
+      extractProfileFromArgs(["--ptc", "--", "--profile", "ignored"]),
+    ).toBeUndefined();
   });
 });

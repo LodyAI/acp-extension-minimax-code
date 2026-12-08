@@ -7,7 +7,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export interface PlannedConfigMutation {
-  readonly kind: "mode" | "configOption";
+  readonly kind: "mode" | "model" | "configOption";
   readonly id: string;
   readonly value: string;
 }
@@ -87,8 +87,10 @@ function findConfigIdByCategory(
  * newly established session:
  * 1. Session mode (`modes.currentModeId`) if explicitly requested under `mode`;
  * 2. Permission mode (`permissionMode`);
- * 3. Model (`model` / `sessionConfig.modelId`);
- * 4. Dependent options (`thinkingEffort` and any other string config options).
+ * 3. Model (`model` / `sessionConfig.modelId`, using `session/set_model` if
+ *    only top-level `models` is present);
+ * 4. Dependent options (`thinkingEffort`, `contextWindow`, and any other string
+ *    config options).
  *
  * Options already equal to the runtime's current value are skipped.
  */
@@ -101,6 +103,11 @@ export function planSessionConfigMutations(
     isRecord(sessionResult["modes"]) &&
     typeof sessionResult["modes"]["currentModeId"] === "string"
       ? sessionResult["modes"]["currentModeId"]
+      : undefined;
+  const currentSessionModelId =
+    isRecord(sessionResult["models"]) &&
+    typeof sessionResult["models"]["currentModelId"] === "string"
+      ? sessionResult["models"]["currentModelId"]
       : undefined;
 
   const values = sessionConfig.configOptionValues;
@@ -150,13 +157,17 @@ export function planSessionConfigMutations(
     typeof values[modelConfigId] === "string"
       ? (values[modelConfigId] as string)
       : sessionConfig.modelId;
+  const currentModelValue =
+    currentOptions.get(modelConfigId)?.currentValue ?? currentSessionModelId;
   let modelChanged = false;
   if (requestedModel !== undefined) {
     handled.add(modelConfigId);
-    if (currentOptions.get(modelConfigId)?.currentValue !== requestedModel) {
+    if (currentModelValue !== requestedModel) {
       modelChanged = true;
+      const useSetModel =
+        !currentOptions.has(modelConfigId) && isRecord(sessionResult["models"]);
       mutations.push({
-        kind: "configOption",
+        kind: useSetModel ? "model" : "configOption",
         id: modelConfigId,
         value: requestedModel,
       });
@@ -171,13 +182,16 @@ export function planSessionConfigMutations(
   const requestedEffort =
     typeof values[effortConfigId] === "string"
       ? (values[effortConfigId] as string)
-      : typeof values["thought_level"] === "string"
-        ? (values["thought_level"] as string)
-        : typeof values["reasoning_effort"] === "string"
-          ? (values["reasoning_effort"] as string)
-          : undefined;
+      : typeof values["effort"] === "string"
+        ? (values["effort"] as string)
+        : typeof values["thought_level"] === "string"
+          ? (values["thought_level"] as string)
+          : typeof values["reasoning_effort"] === "string"
+            ? (values["reasoning_effort"] as string)
+            : undefined;
   if (requestedEffort !== undefined) {
     handled.add(effortConfigId);
+    handled.add("effort");
     handled.add("thought_level");
     handled.add("reasoning_effort");
     // Re-apply effort whenever the model changed or the current effort differs.
@@ -189,6 +203,39 @@ export function planSessionConfigMutations(
         kind: "configOption",
         id: effortConfigId,
         value: requestedEffort,
+      });
+    }
+  }
+
+  const contextWindowConfigId = findConfigIdByCategory(
+    currentOptions,
+    "context_window",
+    contract.configOptionIds.contextWindow,
+  );
+  const requestedContextWindow =
+    typeof values[contextWindowConfigId] === "string"
+      ? (values[contextWindowConfigId] as string)
+      : typeof values["context_window"] === "string"
+        ? (values["context_window"] as string)
+        : typeof values["contextLimit"] === "string"
+          ? (values["contextLimit"] as string)
+          : undefined;
+  if (requestedContextWindow !== undefined) {
+    handled.add(contextWindowConfigId);
+    handled.add("context_window");
+    handled.add("contextLimit");
+    // MiniMax Code 0.8.5+ recomputes context windows per model; re-apply
+    // whenever the model changed or the active context window differs.
+    if (
+      modelChanged ||
+      (currentOptions.has(contextWindowConfigId) &&
+        currentOptions.get(contextWindowConfigId)?.currentValue !==
+          requestedContextWindow)
+    ) {
+      mutations.push({
+        kind: "configOption",
+        id: contextWindowConfigId,
+        value: requestedContextWindow,
       });
     }
   }

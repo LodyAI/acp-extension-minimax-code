@@ -10,6 +10,7 @@ import {
   type ProxyOutput,
 } from "./proxy.js";
 import {
+  extractProfileFromArgs,
   resolveMiniMaxRuntime,
   spawnMiniMaxRuntime,
 } from "./runtime-process.js";
@@ -43,7 +44,11 @@ function dispatch(output: ProxyOutput): void {
   for (const message of output.toClient) write(process.stdout, message);
 }
 
-const authBridge = new MiniMaxAuthBridge({ runtime: resolvedRuntime });
+const profile = extractProfileFromArgs(extraArgs);
+const authBridge = new MiniMaxAuthBridge({
+  runtime: resolvedRuntime,
+  ...(profile ? { profile } : {}),
+});
 const proxy = new MiniMaxCodeAcpProxy({
   authBridge,
   onAsyncOutput: dispatch,

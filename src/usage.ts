@@ -7,6 +7,7 @@ import {
 } from "acp-extension-core";
 
 import { privateWireContract as contract } from "./manifest.js";
+import { extractCurrentSessionModelInfo } from "./model-capabilities.js";
 
 const FALLBACK_MODEL_ID = "minimax-code";
 
@@ -117,21 +118,48 @@ export class MiniMaxSessionUsage {
     this.newId = newId;
   }
 
-  /** Track the selected ACP `model` config option as fallback attribution. */
+  /**
+   * Track the selected ACP `model` and `contextWindow` config options as
+   * fallback attribution before live `usage_update` notifications arrive.
+   */
   observeConfigOptions(options: unknown): void {
     if (!Array.isArray(options)) return;
     for (const option of options) {
-      if (
-        !isRecord(option) ||
-        (option["id"] !== contract.configOptionIds.model &&
-          option["category"] !== "model")
-      ) {
-        continue;
-      }
+      if (!isRecord(option)) continue;
+      const id = option["id"];
+      const category = option["category"];
       const value = option["currentValue"];
-      if (typeof value === "string" && value.trim()) {
-        this.modelId = parseModelConfigValue(value.trim());
+      if (typeof value !== "string" || !value.trim()) continue;
+      const trimmed = value.trim();
+
+      if (id === contract.configOptionIds.model || category === "model") {
+        this.modelId = parseModelConfigValue(trimmed);
+      } else if (
+        id === contract.configOptionIds.contextWindow ||
+        id === "context_window" ||
+        category === "context_window"
+      ) {
+        if (/^[1-9][0-9]*$/u.test(trimmed)) {
+          const parsed = Number(trimmed);
+          if (Number.isSafeInteger(parsed) && parsed > 0) {
+            this.contextWindow = parsed;
+          }
+        }
       }
+    }
+  }
+
+  /**
+   * Track MiniMax Code 0.8.5+ `models` (`currentModelId` and the active
+   * model's `_meta["minimax-code/model"].contextLimit`).
+   */
+  observeSessionModels(models: unknown): void {
+    const info = extractCurrentSessionModelInfo(models);
+    if (info.modelId) {
+      this.modelId = parseModelConfigValue(info.modelId);
+    }
+    if (info.contextLimit !== undefined) {
+      this.contextWindow = info.contextLimit;
     }
   }
 

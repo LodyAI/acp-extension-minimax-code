@@ -127,6 +127,40 @@ describe("MiniMaxSessionUsage", () => {
     expect(second?.delta?.usage.outputTokens).toBe(100);
   });
 
+  it("observes 0.8.5 models metadata and contextWindow config option as fallback attribution", () => {
+    const usage = new MiniMaxSessionUsage("sess-2", () => "scope-uuid-2");
+    usage.observeSessionModels({
+      currentModelId: "minimax/MiniMax-M4",
+      availableModels: [
+        {
+          modelId: "minimax/MiniMax-M4",
+          name: "MiniMax M4",
+          _meta: {
+            "minimax-code/model": {
+              providerId: "minimax",
+              modelId: "MiniMax-M4",
+              contextLimit: 204800,
+              contextWindowOptions: [204800, 1000000],
+            },
+          },
+        },
+      ],
+    });
+    usage.observeConfigOptions([
+      { id: "model", category: "model", currentValue: "minimax/MiniMax-M4" },
+      { id: "contextWindow", currentValue: "1000000" },
+    ]);
+
+    const update = usage.recordPromptResponse({
+      stopReason: "end_turn",
+      usage: { totalTokens: 600, inputTokens: 500, outputTokens: 100 },
+      _meta: { "minimax-code/turn": { runId: "acp_turn-10", turnId: "t10" } },
+    });
+
+    expect(update?.usage.contextWindow).toBe(1000000);
+    expect(update?.modelUsage?.["minimax/MiniMax-M4"]?.inputTokens).toBe(500);
+  });
+
   it("ignores responses without countable input/output tokens", () => {
     const usage = new MiniMaxSessionUsage("sess-1");
     expect(

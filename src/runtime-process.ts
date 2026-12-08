@@ -31,6 +31,41 @@ export interface SpawnMiniMaxRuntimeOptions {
   readonly spawnImpl?: typeof spawn;
 }
 
+export interface SpawnMiniMaxLoginOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly platform?: NodeJS.Platform;
+  readonly profile?: string;
+  readonly spawnImpl?: typeof spawn;
+}
+
+/**
+ * Extract an explicit `--profile <name>` or `--profile=<name>` flag from CLI
+ * arguments forwarded to `mcode acp`, stopping at `--`.
+ */
+export function extractProfileFromArgs(
+  extraArgs: readonly string[],
+): string | undefined {
+  let profile: string | undefined;
+  for (let i = 0; i < extraArgs.length; i += 1) {
+    const arg = extraArgs[i];
+    if (arg === undefined) continue;
+    if (arg === "--") break;
+    if (arg === "--profile") {
+      const next = extraArgs[i + 1];
+      if (next !== undefined && next.trim()) {
+        profile = next.trim();
+        i += 1;
+      }
+      continue;
+    }
+    if (arg.startsWith("--profile=")) {
+      const value = arg.slice("--profile=".length).trim();
+      if (value) profile = value;
+    }
+  }
+  return profile;
+}
+
 const WINDOWS_CMD_META_CHARS = /([()\][%!^"`<>&|;, *?])/gu;
 
 function escapeWindowsCmdCommand(command: string): string {
@@ -168,6 +203,7 @@ function resolveOfficialInstaller(
   const pkgParts = runtimeManifest.upstreamPackage.split("/");
   const pkgCandidates = [
     join(releaseRoot, "lib", "node_modules", ...pkgParts, "package.json"),
+    join(releaseRoot, "lib64", "node_modules", ...pkgParts, "package.json"),
     join(releaseRoot, "node_modules", ...pkgParts, "package.json"),
   ];
   const matchedPkg = pkgCandidates.find((candidate) => exists(candidate));
@@ -316,19 +352,28 @@ export function spawnMiniMaxRuntime(
   });
 }
 
-/** Launch `mcode login --region <cn|global> --no-browser` for OAuth device auth. */
+/** Launch `mcode login --region <cn|global> --no-browser [--profile <name>]` for OAuth device auth. */
 export function spawnMiniMaxLogin(
   runtime: ResolvedMiniMaxRuntime,
   region: "cn" | "global",
   {
     env = process.env,
     platform = process.platform,
+    profile,
     spawnImpl = spawn,
-  }: Omit<SpawnMiniMaxRuntimeOptions, "extraArgs"> = {},
+  }: SpawnMiniMaxLoginOptions = {},
 ): ChildProcess {
+  const args = [
+    ...runtime.prefixArgs,
+    "login",
+    "--region",
+    region,
+    "--no-browser",
+    ...(profile ? ["--profile", profile] : []),
+  ];
   const invocation = buildSpawnInvocation(
     runtime.command,
-    [...runtime.prefixArgs, "login", "--region", region, "--no-browser"],
+    args,
     platform,
     env["ComSpec"],
   );

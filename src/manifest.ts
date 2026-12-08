@@ -4,7 +4,10 @@ export interface MiniMaxCodePrivateWireContract {
   readonly extensionsMetaKey: string;
   readonly extensionsVersion: number;
   readonly turnMetaKey: string;
+  readonly modelMetaKey: string;
+  readonly profileMetaKey: string;
   readonly steerMethod: string;
+  readonly sideQuestionMethod: string;
   readonly goalGetMethod: string;
   readonly goalCreateMethod: string;
   readonly goalPatchMethod: string;
@@ -27,6 +30,7 @@ export interface MiniMaxCodePrivateWireContract {
     readonly model: string;
     readonly permissionMode: string;
     readonly thinkingEffort: string;
+    readonly contextWindow: string;
   };
 }
 
@@ -34,6 +38,7 @@ export interface MiniMaxCodeRuntimeManifest {
   readonly upstreamPackage: string;
   readonly upstreamAcpLauncherPackage: string;
   readonly verifiedUpstreamVersion: string;
+  readonly verifiedUpstreamCommit: string;
   readonly minUpstreamVersion: string;
   readonly privateWireContract: MiniMaxCodePrivateWireContract;
 }
@@ -113,12 +118,19 @@ export function parseRuntimeManifest(raw: unknown): MiniMaxCodeRuntimeManifest {
       raw,
       "verifiedUpstreamVersion",
     ),
+    verifiedUpstreamCommit: requireNonEmptyString(
+      raw,
+      "verifiedUpstreamCommit",
+    ),
     minUpstreamVersion: requireNonEmptyString(raw, "minUpstreamVersion"),
     privateWireContract: {
       extensionsMetaKey: requireNonEmptyString(wire, "extensionsMetaKey"),
       extensionsVersion: requirePositiveInteger(wire, "extensionsVersion"),
       turnMetaKey: requireNonEmptyString(wire, "turnMetaKey"),
+      modelMetaKey: requireNonEmptyString(wire, "modelMetaKey"),
+      profileMetaKey: requireNonEmptyString(wire, "profileMetaKey"),
       steerMethod: requireNonEmptyString(wire, "steerMethod"),
+      sideQuestionMethod: requireNonEmptyString(wire, "sideQuestionMethod"),
       goalGetMethod: requireNonEmptyString(wire, "goalGetMethod"),
       goalCreateMethod: requireNonEmptyString(wire, "goalCreateMethod"),
       goalPatchMethod: requireNonEmptyString(wire, "goalPatchMethod"),
@@ -159,6 +171,7 @@ export function parseRuntimeManifest(raw: unknown): MiniMaxCodeRuntimeManifest {
           configOptionIds,
           "thinkingEffort",
         ),
+        contextWindow: requireNonEmptyString(configOptionIds, "contextWindow"),
       },
     },
   };

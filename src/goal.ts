@@ -135,9 +135,8 @@ export function extractPromptGoalControl(params: Record<string, unknown>):
   | undefined {
   const meta = params["_meta"];
   if (!isRecord(meta)) return undefined;
-  const lody = meta["lody"];
-  if (!isRecord(lody)) return undefined;
-  const raw = lody["goalControl"];
+  const lody = isRecord(meta["lody"]) ? meta["lody"] : undefined;
+  const raw = meta["ai.lody/goal_control"] ?? lody?.["goalControl"];
   if (!isRecord(raw) || raw["version"] !== 1) return undefined;
 
   const action = raw["action"];
@@ -151,13 +150,16 @@ export function extractPromptGoalControl(params: Record<string, unknown>):
   }
   if (!control) return undefined;
 
-  const nextLody = { ...lody };
-  delete nextLody["goalControl"];
   const nextMeta = { ...meta };
-  if (Object.keys(nextLody).length > 0) {
-    nextMeta["lody"] = nextLody;
-  } else {
-    delete nextMeta["lody"];
+  delete nextMeta["ai.lody/goal_control"];
+  if (lody) {
+    const nextLody = { ...lody };
+    delete nextLody["goalControl"];
+    if (Object.keys(nextLody).length > 0) {
+      nextMeta["lody"] = nextLody;
+    } else {
+      delete nextMeta["lody"];
+    }
   }
   const strippedParams = { ...params };
   if (Object.keys(nextMeta).length > 0) {

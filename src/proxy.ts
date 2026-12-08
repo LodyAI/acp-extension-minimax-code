@@ -32,6 +32,7 @@ import {
   parseLodyGoalControlRequest,
 } from "./goal.js";
 import { privateWireContract as contract } from "./manifest.js";
+import { enrichSessionResultWithModelCapabilities } from "./model-capabilities.js";
 import {
   extractLodySessionConfig,
   planSessionConfigMutations,
@@ -155,6 +156,15 @@ function clientSupportsTerminalAuth(capabilities: unknown): boolean {
   if (isRecord(auth) && auth["terminal"] === true) return true;
   const meta = capabilities["_meta"];
   return isRecord(meta) && meta["terminal-auth"] === true;
+}
+
+function clientSupportsSubagentEvents(capabilities: unknown): boolean {
+  if (supportsLodySubagentEvents(capabilities)) return true;
+  if (!isRecord(capabilities)) return false;
+  const meta = capabilities["_meta"];
+  if (!isRecord(meta)) return false;
+  const v2 = meta["ai.lody/subagent_events"];
+  return isRecord(v2) && v2["version"] === 1;
 }
 
 interface PendingClientRequest {
@@ -434,7 +444,7 @@ export class MiniMaxCodeAcpProxy {
       const caps = isRecord(msg.params)
         ? msg.params["clientCapabilities"]
         : undefined;
-      this.subagentEventsNegotiated = supportsLodySubagentEvents(caps);
+      this.subagentEventsNegotiated = clientSupportsSubagentEvents(caps);
       this.lodyElicitation = clientSupportsLodyElicitation(caps);
       this.bridgeAgentAuth =
         this.authBridge !== undefined && !clientSupportsTerminalAuth(caps);
@@ -1006,11 +1016,16 @@ export class MiniMaxCodeAcpProxy {
           : {};
         if (msg.error === undefined && isRecord(msg.result)) {
           if (
-            synthetic.currentMutation.kind === "configOption" &&
+            (synthetic.currentMutation.kind === "configOption" ||
+              synthetic.currentMutation.kind === "model") &&
             Array.isArray(msg.result["configOptions"])
           ) {
             heldResult["configOptions"] = msg.result["configOptions"];
-          } else if (
+          }
+          if (isRecord(msg.result["models"])) {
+            heldResult["models"] = msg.result["models"];
+          }
+          if (
             synthetic.currentMutation.kind === "mode" &&
             isRecord(heldResult["modes"])
           ) {
@@ -1075,9 +1090,20 @@ export class MiniMaxCodeAcpProxy {
 
     if (pending?.method === "session/set_config_option" && pending.sessionId) {
       if (msg.error === undefined && isRecord(msg.result)) {
-        this.usages
-          .get(pending.sessionId)
-          ?.observeConfigOptions(msg.result["configOptions"]);
+        const usage = this.usages.get(pending.sessionId);
+        usage?.observeSessionModels(msg.result["models"]);
+        usage?.observeConfigOptions(msg.result["configOptions"]);
+      }
+      return { toClient: [msg], toRuntime: [] };
+    }
+
+    if (pending?.method === "session/set_model" && pending.sessionId) {
+      if (msg.error === undefined && isRecord(msg.result)) {
+        const usage = this.usages.get(pending.sessionId);
+        usage?.observeSessionModels(msg.result["models"]);
+        usage?.observeConfigOptions(msg.result["configOptions"]);
+        const enriched = enrichSessionResultWithModelCapabilities(msg.result);
+        return { toClient: [{ ...msg, result: enriched }], toRuntime: [] };
       }
       return { toClient: [msg], toRuntime: [] };
     }
@@ -1172,12 +1198,27 @@ export class MiniMaxCodeAcpProxy {
     const agentMeta = isRecord(agentCaps["_meta"]) ? agentCaps["_meta"] : {};
     const existingLody = isRecord(agentMeta["lody"]) ? agentMeta["lody"] : {};
 
+    const v2LodyCaps: Record<string, unknown> = {
+      "ai.lody/session_title": lodyCaps.sessionTitle,
+      "ai.lody/usage": lodyCaps.usage,
+      "ai.lody/elicitation": lodyCaps.elicitation,
+      ...(lodyCaps.steering ? { "ai.lody/steering": lodyCaps.steering } : {}),
+      ...(lodyCaps.goal ? { "ai.lody/goal": lodyCaps.goal } : {}),
+      ...(lodyCaps.subagentEvents
+        ? { "ai.lody/subagent_events": lodyCaps.subagentEvents }
+        : {}),
+      ...(lodyCaps.subagents
+        ? { "ai.lody/subagents": lodyCaps.subagents }
+        : {}),
+    };
+
     const nextResult: Record<string, unknown> = {
       ...result,
       agentCapabilities: {
         ...agentCaps,
         _meta: {
           ...agentMeta,
+          ...v2LodyCaps,
           lody: {
             ...existingLody,
             ...lodyCaps,
@@ -1229,8 +1270,16 @@ export class MiniMaxCodeAcpProxy {
       }
     }
 
-    this.admit(resolvedSessionId, msg.result["configOptions"]);
-    return { toClient: [msg], toRuntime: [] };
+    const enrichedResult = enrichSessionResultWithModelCapabilities(msg.result);
+    this.admit(
+      resolvedSessionId,
+      enrichedResult["configOptions"],
+      enrichedResult["models"],
+    );
+    return {
+      toClient: [{ ...msg, result: enrichedResult }],
+      toRuntime: [],
+    };
   }
 
   private advanceSessionConfigSteps(
@@ -1242,11 +1291,18 @@ export class MiniMaxCodeAcpProxy {
     const [next, ...rest] = remaining;
     if (!next) {
       this.establishing.delete(sessionId);
-      const configOptions = isRecord(heldResponse.result)
-        ? heldResponse.result["configOptions"]
+      const finalResult = isRecord(heldResponse.result)
+        ? enrichSessionResultWithModelCapabilities(heldResponse.result)
+        : heldResponse.result;
+      const configOptions = isRecord(finalResult)
+        ? finalResult["configOptions"]
         : undefined;
-      this.admit(sessionId, configOptions);
-      return { toClient: [heldResponse], toRuntime: [] };
+      const models = isRecord(finalResult) ? finalResult["models"] : undefined;
+      this.admit(sessionId, configOptions, models);
+      return {
+        toClient: [{ ...heldResponse, result: finalResult }],
+        toRuntime: [],
+      };
     }
 
     const syntheticId = this.nextSyntheticId("cfg");
@@ -1266,12 +1322,19 @@ export class MiniMaxCodeAcpProxy {
             method: "session/set_mode",
             params: { sessionId, modeId: next.value },
           }
-        : {
-            jsonrpc: "2.0",
-            id: syntheticId,
-            method: "session/set_config_option",
-            params: { sessionId, configId: next.id, value: next.value },
-          };
+        : next.kind === "model"
+          ? {
+              jsonrpc: "2.0",
+              id: syntheticId,
+              method: "session/set_model",
+              params: { sessionId, modelId: next.value },
+            }
+          : {
+              jsonrpc: "2.0",
+              id: syntheticId,
+              method: "session/set_config_option",
+              params: { sessionId, configId: next.id, value: next.value },
+            };
     return { toClient: [], toRuntime: [upstreamRequest] };
   }
 
@@ -1323,7 +1386,10 @@ export class MiniMaxCodeAcpProxy {
       ) {
         const meta = isRecord(update["_meta"]) ? update["_meta"] : {};
         const lody = isRecord(meta["lody"]) ? meta["lody"] : {};
-        if (lody["titleSource"] === undefined) {
+        if (
+          lody["titleSource"] === undefined &&
+          meta["ai.lody/title_source"] === undefined
+        ) {
           const tagged: JsonRpcNotification = {
             ...msg,
             params: {
@@ -1481,7 +1547,11 @@ export class MiniMaxCodeAcpProxy {
     return tracker;
   }
 
-  private admit(sessionId: string, configOptions: unknown): void {
+  private admit(
+    sessionId: string,
+    configOptions: unknown,
+    models?: unknown,
+  ): void {
     if (!this.admitted.has(sessionId)) {
       this.admitted.add(sessionId);
       this.usages.set(
@@ -1490,7 +1560,9 @@ export class MiniMaxCodeAcpProxy {
       );
       this.ensureSubagents(sessionId);
     }
-    this.usages.get(sessionId)?.observeConfigOptions(configOptions);
+    const usage = this.usages.get(sessionId);
+    usage?.observeSessionModels(models);
+    usage?.observeConfigOptions(configOptions);
   }
 
   private forgetSession(sessionId: string): void {

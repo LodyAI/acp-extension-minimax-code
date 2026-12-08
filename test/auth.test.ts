@@ -168,6 +168,7 @@ describe("MiniMaxAuthBridge", () => {
   it("collects API key via secret form elicitation and persists via isolated one-shot helper", async () => {
     const helperChild = createFakeChild();
     let capturedEnv: NodeJS.ProcessEnv | undefined;
+    let capturedArgs: readonly string[] = [];
     const helperReceived: Record<string, unknown>[] = [];
 
     helperChild.stdin.on("data", (chunk) => {
@@ -188,9 +189,10 @@ describe("MiniMaxAuthBridge", () => {
 
     const spawnImpl = ((
       _cmd: string,
-      _args: readonly string[],
+      args: readonly string[],
       opts: { env?: NodeJS.ProcessEnv },
     ) => {
+      capturedArgs = args;
       capturedEnv = opts.env;
       return helperChild as unknown as ChildProcess;
     }) as unknown as typeof spawn;
@@ -200,6 +202,7 @@ describe("MiniMaxAuthBridge", () => {
     const bridge = new MiniMaxAuthBridge({
       runtime,
       env: { PATH: "/usr/bin" },
+      profile: "enterprise",
       spawnImpl,
       platform: "darwin",
     });
@@ -219,6 +222,7 @@ describe("MiniMaxAuthBridge", () => {
     });
 
     expect(elicitations[0]?.["mode"]).toBe("form");
+    expect(capturedArgs).toEqual(["acp", "--profile", "enterprise"]);
     expect(capturedEnv?.["MCODE_PROVIDER_API_KEY"]).toBe(
       "sk-test-secret-value",
     );

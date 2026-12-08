@@ -124,6 +124,7 @@ export interface MiniMaxAuthBridgeOptions {
   readonly runtime: ResolvedMiniMaxRuntime;
   readonly env?: NodeJS.ProcessEnv;
   readonly platform?: NodeJS.Platform;
+  readonly profile?: string;
   readonly spawnImpl?: typeof spawn;
   readonly timeoutMs?: number;
 }
@@ -144,6 +145,7 @@ export class MiniMaxAuthBridge {
   private readonly runtime: ResolvedMiniMaxRuntime;
   private readonly env: NodeJS.ProcessEnv;
   private readonly platform: NodeJS.Platform;
+  private readonly profile?: string;
   private readonly spawnImpl?: typeof spawn;
   private readonly timeoutMs: number;
   private activeChild?: ChildProcess;
@@ -152,6 +154,7 @@ export class MiniMaxAuthBridge {
     this.runtime = options.runtime;
     this.env = options.env ?? process.env;
     this.platform = options.platform ?? process.platform;
+    this.profile = options.profile?.trim() || undefined;
     this.spawnImpl = options.spawnImpl;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS;
   }
@@ -196,6 +199,7 @@ export class MiniMaxAuthBridge {
     const child = spawnMiniMaxLogin(this.runtime, region, {
       env: this.env,
       platform: this.platform,
+      ...(this.profile ? { profile: this.profile } : {}),
       ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}),
     });
     this.activeChild = child;
@@ -356,6 +360,7 @@ export class MiniMaxAuthBridge {
     const child = spawnMiniMaxRuntime(this.runtime, {
       env: childEnv,
       platform: this.platform,
+      ...(this.profile ? { extraArgs: ["--profile", this.profile] } : {}),
       ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}),
     });
     this.activeChild = child;
