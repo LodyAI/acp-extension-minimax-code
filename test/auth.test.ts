@@ -51,7 +51,7 @@ describe("parseDeviceAuthorizationOutput", () => {
 
     expect(
       parseDeviceAuthorizationOutput(
-        "Open: https://account.minimax.io/oauth2/device\nCode: WXYZ-9876\n",
+        "\x1b[1mOpen:\x1b[0m \x1b[36mhttps://account.minimax.io/oauth2/device\x1b[0m\n\x1b[1mCode:\x1b[0m \x1b[33mWXYZ-9876\x1b[0m\n",
       ),
     ).toEqual({
       authorizationUrl: "https://account.minimax.io/oauth2/device",
@@ -222,6 +222,15 @@ describe("MiniMaxAuthBridge", () => {
     });
 
     expect(elicitations[0]?.["mode"]).toBe("form");
+    const apiKeySchema = (
+      elicitations[0]?.["requestedSchema"] as {
+        properties?: { apiKey?: Record<string, unknown> };
+      }
+    )?.properties?.apiKey;
+    expect(apiKeySchema?.["format"]).toBeUndefined();
+    expect(apiKeySchema?.["_meta"]).toEqual({
+      lody: { elicitation: { version: 1, secret: true } },
+    });
     expect(capturedArgs).toEqual(["acp", "--profile", "enterprise"]);
     expect(capturedEnv?.["MCODE_PROVIDER_API_KEY"]).toBe(
       "sk-test-secret-value",

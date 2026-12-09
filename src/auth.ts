@@ -52,6 +52,7 @@ const API_KEY_METHOD_REGIONS = new Map<string, MiniMaxAuthRegion>([
   [contract.authMethods.apiKeyGlobal, "global"],
 ]);
 
+const ANSI_ESCAPE_PATTERN = /\x1b\[[0-9;]*[A-Za-z]/gu;
 const URL_PATTERN = /https:\/\/[^\s"'<>]+/gu;
 const CODE_LINE_PATTERN = /(?:^|\n)\s*Code:\s*([A-Za-z0-9_-]{4,32})\b/u;
 const MAX_LOGIN_OUTPUT_BUFFER = 32_768;
@@ -78,10 +79,11 @@ export function parseDeviceAuthorizationOutput(
   output: string,
   requireDelimiter = true,
 ): ParsedDeviceAuthorization | undefined {
+  const clean = output.replace(ANSI_ESCAPE_PATTERN, "");
   let authorizationUrl: string | undefined;
-  for (const match of output.matchAll(URL_PATTERN)) {
+  for (const match of clean.matchAll(URL_PATTERN)) {
     const endIndex = (match.index ?? 0) + match[0].length;
-    if (requireDelimiter && endIndex === output.length) {
+    if (requireDelimiter && endIndex === clean.length) {
       // Wait for trailing whitespace/newline so a split chunk never yields a truncated URL.
       continue;
     }
@@ -97,12 +99,12 @@ export function parseDeviceAuthorizationOutput(
     }
   }
   if (!authorizationUrl) return undefined;
-  const codeMatch = CODE_LINE_PATTERN.exec(output);
-  if (requireDelimiter && !codeMatch && !output.includes("\nWaiting")) {
+  const codeMatch = CODE_LINE_PATTERN.exec(clean);
+  if (requireDelimiter && !codeMatch && !clean.includes("\nWaiting")) {
     // `mcode login` writes `Open: <url>\nCode: <code>\nWaiting...` in one call,
     // but piped chunks may split between lines; wait until either `Code:` lands
     // or a subsequent line confirms no code line follows.
-    const lines = output
+    const lines = clean
       .split(/\r?\n/u)
       .filter((line) => line.trim().length > 0);
     if (lines.length < 2) return undefined;
@@ -310,7 +312,6 @@ export class MiniMaxAuthBridge {
             type: "string",
             title: "MiniMax API key",
             description: `API key for MiniMax Code (${regionLabel}).`,
-            format: "password",
             _meta: {
               lody: {
                 elicitation: {

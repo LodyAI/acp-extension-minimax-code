@@ -1475,13 +1475,21 @@ export class MiniMaxCodeAcpProxy {
         new Promise((resolve, reject) => {
           const elicitationId = this.nextSyntheticId("auth_elicit");
           this.pendingAuthElicitations.set(elicitationId, { resolve, reject });
+          const scopedParams: Record<string, unknown> = {
+            ...params,
+            requestId: clientId,
+            ...(params["mode"] === "url" &&
+            typeof params["elicitationId"] !== "string"
+              ? { elicitationId }
+              : {}),
+          };
           emit({
             toClient: [
               {
                 jsonrpc: "2.0",
                 id: elicitationId,
                 method: "elicitation/create",
-                params,
+                params: scopedParams,
               },
             ],
             toRuntime: [],

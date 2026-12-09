@@ -1,6 +1,6 @@
 {
   "name": "acp-extension-minimax-code",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ACP compatibility adapter for the official MiniMax Code runtime",
   "type": "module",
   "license": "Apache-2.0",

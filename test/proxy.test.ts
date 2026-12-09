@@ -841,11 +841,117 @@ describe("MiniMaxCodeAcpProxy", () => {
     });
 
     await authDone;
+    const urlElicitation = asyncToClient.find(
+      (m) => "method" in m && m.method === "elicitation/create",
+    ) as { params?: Record<string, unknown> } | undefined;
+    expect(urlElicitation?.params).toMatchObject({
+      mode: "url",
+      requestId: 99,
+      url: "https://account.minimax.cn/oauth2/device",
+    });
+    expect(typeof urlElicitation?.params?.["elicitationId"]).toBe("string");
     expect(
       asyncToClient.some((m) => "id" in m && m.id === 99 && "result" in m),
     ).toBe(true);
     expect(
       asyncToRuntime.some((m) => "method" in m && m.method === "authenticate"),
+    ).toBe(true);
+  });
+
+  it("includes requestId and valid form schema for bridged API-key authenticate", async () => {
+    const helperChild = new EventEmitter() as EventEmitter & {
+      stdin: PassThrough;
+      stdout: PassThrough;
+      stderr: PassThrough;
+      killed: boolean;
+      kill: () => boolean;
+    };
+    helperChild.stdin = new PassThrough();
+    helperChild.stdout = new PassThrough();
+    helperChild.stderr = new PassThrough();
+    helperChild.killed = false;
+    helperChild.kill = () => {
+      helperChild.killed = true;
+      return true;
+    };
+    helperChild.stdin.on("data", (chunk) => {
+      for (const line of chunk.toString().split("\n").filter(Boolean)) {
+        const parsed = JSON.parse(line) as { id?: number };
+        if (parsed.id === 1) {
+          helperChild.stdout.write(
+            `${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1 } })}\n`,
+          );
+        } else if (parsed.id === 2) {
+          helperChild.stdout.write(
+            `${JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} })}\n`,
+          );
+        }
+      }
+    });
+
+    const spawnImpl = (() =>
+      helperChild as unknown as ChildProcess) as unknown as typeof spawn;
+    const asyncToClient: JsonRpcMessage[] = [];
+    let resolveAuthDone!: () => void;
+    const authDone = new Promise<void>((r) => {
+      resolveAuthDone = r;
+    });
+
+    const authBridge = new MiniMaxAuthBridge({
+      runtime: { command: "/opt/mcode", prefixArgs: [], source: "env" },
+      spawnImpl,
+      platform: "darwin",
+    });
+    const proxy = new MiniMaxCodeAcpProxy({
+      authBridge,
+      onAsyncOutput: (out: ProxyOutput) => {
+        for (const msg of out.toClient) {
+          asyncToClient.push(msg);
+          if (
+            "method" in msg &&
+            msg.method === "elicitation/create" &&
+            "id" in msg
+          ) {
+            proxy.handleClient({
+              jsonrpc: "2.0",
+              id: msg.id,
+              result: {
+                action: "accept",
+                content: { apiKey: "sk-minimax-test" },
+              },
+            });
+          }
+          if ("id" in msg && msg.id === 100) {
+            resolveAuthDone();
+          }
+        }
+        for (const msg of out.toRuntime) {
+          if ("method" in msg && msg.method === "authenticate" && "id" in msg) {
+            proxy.handleRuntime({ jsonrpc: "2.0", id: msg.id, result: {} });
+          }
+        }
+      },
+    });
+
+    initProxy(proxy, { terminalAuth: false });
+    proxy.handleClient({
+      jsonrpc: "2.0",
+      id: 100,
+      method: "authenticate",
+      params: { methodId: "minimax-code-api-key" },
+    });
+
+    await authDone;
+    const formElicitation = asyncToClient.find(
+      (m) => "method" in m && m.method === "elicitation/create",
+    ) as { params?: Record<string, unknown> } | undefined;
+    expect(formElicitation?.params).toMatchObject({
+      mode: "form",
+      requestId: 100,
+    });
+    expect(formElicitation?.params?.["elicitationId"]).toBeUndefined();
+    expect(
+      asyncToClient.some((m) => "id" in m && m.id === 100 && "result" in m),
     ).toBe(true);
   });
 
